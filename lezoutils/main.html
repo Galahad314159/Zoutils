@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="fr" data-fr-scheme="system">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Convertisseur Pictogramme DSFR - Outil Ministère</title>
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.10.2/dist/dsfr.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.10.2/dist/utility/utility.min.css">
+
+    <style>
+        /* Styles spécifiques à l'outil (non couverts par le DSFR standard) */
+        .custom-drop-zone {
+            border: 2px dashed var(--border-action-high-blue-france);
+            background-color: var(--background-alt-blue-france);
+            border-radius: 0.25rem;
+            padding: 2.5rem;
+            text-align: center;
+            transition: all 0.3s;
+            cursor: pointer;
+            margin-bottom: 2rem;
+        }
+        .custom-drop-zone:hover {
+            background-color: var(--background-contrast-blue-france);
+        }
+        .custom-drop-zone.dragover {
+            background-color: var(--background-active-blue-france);
+            border-color: var(--background-active-blue-france);
+            color: white;
+        }
+        
+        .color-mapping-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1rem;
+            border-bottom: 1px solid var(--border-default-grey);
+            background-color: var(--background-default-grey);
+        }
+        .color-mapping-row:last-child { border-bottom: none; }
+        
+        .color-preview-box {
+            width: 32px;
+            height: 32px;
+            border-radius: 4px;
+            border: 1px solid var(--border-default-grey);
+            margin-right: 1rem;
+            flex-shrink: 0;
+            background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), 
+                              linear-gradient(-45deg, #ccc 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #ccc 75%), 
+                              linear-gradient(-45deg, transparent 75%, #ccc 75%);
+            background-size: 10px 10px;
+        }
+        
+        .preview-svg-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem;
+            background-color: var(--background-alt-grey);
+            border: 1px solid var(--border-default-grey);
+            border-radius: 0.25rem;
+        }
+        
+        #resultArea, #colorMappingArea { display: none; }
+    </style>
+</head>
+<body>
+
+    <header role="banner" class="fr-header">
+        <div class="fr-header__body">
+            <div class="fr-container">
+                <div class="fr-header__body-row">
+                    <div class="fr-header__brand fr-enlarge-link">
+                        <div class="fr-header__brand-top">
+                            <div class="fr-header__logo">
+                                <p class="fr-logo">
+                                    République<br>Française
+                                </p>
+                            </div>
+                            <div class="fr-header__navbar">
+                                <button class="fr-btn--menu fr-btn" data-fr-opened="false" aria-controls="modal-491" aria-haspopup="menu" id="button-492" title="Menu">
+                                    Menu
+                                </button>
+                            </div>
+                        </div>
+                        <div class="fr-header__service">
+                            <a href="/" title="Accueil - Outil Design System">
+                                <p class="fr-header__service-title">
+                                    Convertisseur Pictogramme DSFR
+                                </p>
+                            </a>
+                            <p class="fr-header__service-tagline">Outil interne pour designers et développeurs</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main role="main" id="content">
+        <div class="fr-container fr-py-4w">
+
+            <div class="fr-alert fr-alert--info fr-mb-4w">
+                        <h3 class="fr-alert__title">Fonctionnement</h3>
+                        <p>L'outil analyse les couleurs de votre SVG et vous permet de les assigner aux rôles DSFR : <em>Major</em> (Bleu), <em>Minor</em> (Rouge) ou <em>Decorative</em> (Bleu clair).</p>
+                    </div>
+            
+            <div class="fr-grid-row fr-grid-row--center">
+                <div class="fr-col-12 fr-col-md-8">
+                    <h1 class="fr-h3">Générateur de Pictogrammes compatibles</h1>
+                    <p class="fr-text--lead">
+                        Transformez vos fichiers SVG exportés (Figma, Illustrator) en format conforme au Design System de l'État (Symboles + Classes CSS).
+                    </p>
+
+                    <div class="custom-drop-zone" id="dropZone">
+                        <span class="fr-icon-upload-cloud-line fr-icon--lg" aria-hidden="true"></span>
+                        <p class="fr-text--lg fr-mb-1w"><strong>Glissez-déposez votre fichier SVG ici</strong></p>
+                        <p class="fr-text--sm fr-mb-2w">ou cliquez pour parcourir vos fichiers</p>
+                        <input type="file" id="fileInput" accept=".svg" style="display: none;">
+                        <button class="fr-btn fr-btn--secondary fr-btn--sm" onclick="document.getElementById('fileInput').click()">Parcourir</button>
+                    </div>
+                    
+
+                    <div id="colorMappingArea" class="fr-card fr-p-3w fr-mb-4w">
+                        <h2 class="fr-h5 fr-mb-2w">Confirmation des couleurs</h2>
+                        <div id="colorList" class="fr-mb-2w"></div>
+                        <div class="fr-grid-row fr-grid-row--right">
+                            <button class="fr-btn fr-icon-check-line fr-btn--icon-left" onclick="generateFinalSVG()">Générer le SVG</button>
+                        </div>
+                    </div>
+
+                    <div id="resultArea">
+                        <h2 class="fr-h5">Résultat</h2>
+                        <div class="fr-grid-row fr-grid-row--gutters">
+                            <div class="fr-col-12 fr-col-md-4">
+                                <div class="preview-svg-container">
+                                    <div id="svgPreview"></div>
+                                </div>
+                                <p class="fr-text--xs fr-mt-1w fr-text--center">Aperçu rendu (80x80px)</p>
+                            </div>
+                            <div class="fr-col-12 fr-col-md-8">
+                                <div class="fr-input-group">
+                                    <label class="fr-label" for="outputCode">Code SVG généré</label>
+                                    <textarea class="fr-input" id="outputCode" rows="8" readonly onclick="this.select()" style="font-family: monospace; font-size: 0.8rem;"></textarea>
+                                </div>
+                                <ul class="fr-btns-group fr-btns-group--inline fr-btns-group--right">
+    <li>
+        <button class="fr-btn fr-btn--secondary fr-icon-clipboard-line fr-btn--icon-left" onclick="copyToClipboard()">
+            Copier
+        </button>
+    </li>
+    <li>
+        <button class="fr-btn fr-icon-download-line fr-btn--icon-left" onclick="downloadSVG()">
+            Télécharger
+        </button>
+    </li>
+</ul>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const DETECT = {
+            MINOR: ['#e1000f', '#ff0000', '#c9191e'], 
+            DECO:  ['#ececff', '#ececfe', '#dbeeff', '#e0e0f0', '#ffffff', '#f0f0f0', 'white']
+        };
+
+        let originalDoc = null;
+        let foundColors = {};
+
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        
+        // Gestion Drag & Drop
+        dropZone.addEventListener('click', (e) => { 
+            if(e.target.tagName !== 'BUTTON') fileInput.click(); 
+        });
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+        fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+        function handleFiles(files) {
+            if (files.length === 0) return;
+            document.getElementById('resultArea').style.display = 'none';
+            document.getElementById('colorMappingArea').style.display = 'none';
+            const reader = new FileReader();
+            reader.onload = (e) => analyzeSVG(e.target.result);
+            reader.readAsText(files[0]);
+        }
+
+        function analyzeSVG(svgContent) {
+            const parser = new DOMParser();
+            originalDoc = parser.parseFromString(svgContent, 'image/svg+xml');
+            foundColors = {};
+
+            const shapes = originalDoc.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon');
+            if(shapes.length === 0) { alert("Aucune forme trouvée."); return; }
+
+            shapes.forEach((shape, index) => {
+                const tempId = 'dsfr_temp_' + index;
+                shape.setAttribute('data-temp-id', tempId);
+                let color = shape.getAttribute('fill') || shape.style.fill;
+                
+                if (!color) {
+                    const parent = shape.closest('[fill], [style*="fill"]');
+                    if (parent) color = parent.getAttribute('fill') || parent.style.fill;
+                }
+                
+                if (!color || color === 'none') color = "none";
+                else color = color.trim().toLowerCase();
+
+                if (!foundColors[color]) foundColors[color] = [];
+                foundColors[color].push(tempId);
+            });
+            displayColorMapper();
+        }
+
+        function displayColorMapper() {
+            const listDiv = document.getElementById('colorList');
+            listDiv.innerHTML = '';
+            
+            Object.keys(foundColors).forEach(color => {
+                const count = foundColors[color].length;
+                let defaultSelect = 'major';
+                if (color === 'none') defaultSelect = 'major';
+                else if(DETECT.MINOR.some(c => color.includes(c))) defaultSelect = 'minor';
+                else if(DETECT.DECO.some(c => color.includes(c))) defaultSelect = 'decorative';
+
+                let bgPreview = color === 'none' ? 'transparent' : color;
+
+                const row = document.createElement('div');
+                row.className = 'color-mapping-row';
+                
+                // HTML structure adapté pour ressembler à une liste DSFR
+                row.innerHTML = `
+                    <div style="display:flex; align-items:center; flex-grow:1;">
+                        <div class="color-preview-box" style="background-color:${bgPreview};"></div>
+                        <div>
+                            <p class="fr-text--md fr-mb-0" style="font-family:monospace; font-weight:bold;">${color.toUpperCase()}</p>
+                            <p class="fr-text--xs fr-mb-0 text-mention-grey">${count} élément(s)</p>
+                        </div>
+                    </div>
+                    <div class="fr-select-group fr-mb-0" style="width:250px;">
+                        <select class="fr-select" id="select_${color.replace(/[^a-z0-9]/gi, '_')}" data-color="${color}">
+                            <option value="major" ${defaultSelect === 'major' ? 'selected' : ''}>Major (Bleu Foncé)</option>
+                            <option value="minor" ${defaultSelect === 'minor' ? 'selected' : ''}>Minor (Rouge)</option>
+                            <option value="decorative" ${defaultSelect === 'decorative' ? 'selected' : ''}>Decorative (Bleu Clair)</option>
+                            <option value="ignore">Ignorer (Supprimer)</option>
+                        </select>
+                    </div>
+                `;
+                listDiv.appendChild(row);
+            });
+
+            document.getElementById('colorMappingArea').style.display = 'block';
+        }
+
+        function generateFinalSVG() {
+            let buckets = { major: "", minor: "", decorative: "" };
+            Object.keys(foundColors).forEach(color => {
+                const selectId = 'select_' + color.replace(/[^a-z0-9]/gi, '_');
+                const choice = document.getElementById(selectId).value;
+                if (choice === 'ignore') return;
+
+                foundColors[color].forEach(id => {
+                    const originalShape = originalDoc.querySelector(`[data-temp-id="${id}"]`);
+                    if (originalShape) {
+                        const clone = originalShape.cloneNode(true);
+                        ['id', 'class', 'fill', 'stroke', 'style', 'data-temp-id', 'transform'].forEach(attr => clone.removeAttribute(attr));
+                        buckets[choice] += "    " + new XMLSerializer().serializeToString(clone) + "\n";
+                    }
+                });
+            });
+
+            const finalString = `<svg width="80px" height="80px" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .fr-artwork-decorative { fill: #ECECFF; }
+    .fr-artwork-minor { fill: #E1000F; }
+    .fr-artwork-major { fill: #000091; }
+  </style>
+  <symbol id="artwork-decorative">\n${buckets.decorative}  </symbol>
+  <symbol id="artwork-minor">\n${buckets.minor}  </symbol>
+  <symbol id="artwork-major">\n${buckets.major}  </symbol>
+  <use class="fr-artwork-decorative" href="#artwork-decorative"/>
+  <use class="fr-artwork-minor" href="#artwork-minor"/>
+  <use class="fr-artwork-major" href="#artwork-major"/>
+</svg>`.replace(/ xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "")
+      .replace('<svg width="80px"', '<svg xmlns="http://www.w3.org/2000/svg" width="80px"');
+
+            document.getElementById('outputCode').value = finalString;
+            document.getElementById('svgPreview').innerHTML = finalString;
+            document.getElementById('resultArea').style.display = 'block';
+            document.getElementById('resultArea').scrollIntoView({behavior: "smooth"});
+        }
+
+        function downloadSVG() {
+            const blob = new Blob([document.getElementById('outputCode').value], {type: "image/svg+xml"});
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "pictogramme-dsfr.svg";
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        }
+
+        function copyToClipboard() {
+            document.getElementById('outputCode').select();
+            document.execCommand('copy');
+            alert("Code copié dans le presse-papier");
+        }
+    </script>
+</body>
+</html>
